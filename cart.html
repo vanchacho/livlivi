@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ka">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>კალათა — livlivi</title>
+  <meta name="description" content="livlivi — შეკვეთის გაფორმება.">
+  <link rel="icon" href="assets/favicon.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@300;400;600;800&family=Noto+Serif+Georgian:wght@700;900&family=Syne:wght@500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="cart">
+
+  <main>
+    <section class="page-hero">
+      <p class="eyebrow reveal">Checkout</p>
+      <h1 class="reveal">კალათა</h1>
+    </section>
+
+    <section class="section section--tight">
+      <div class="checkout" id="cart">
+
+        <div class="cart-empty">
+          <p class="cart-empty__icon">✦</p>
+          <h2>კალათა ცარიელია</h2>
+          <p class="muted">აირჩიე პოსტერი კოლექციიდან და დაამატე კალათაში.</p>
+          <div class="cart-done__actions">
+            <a href="posters.html" class="btn btn--dark">პოსტერების ნახვა</a>
+            <a href="orders.html" class="btn btn--ghost">ჩემი შეკვეთები</a>
+          </div>
+        </div>
+
+        <div class="cart-done">
+          <div class="cart-done__check"><svg viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg></div>
+          <h2>მადლობა, <span id="done-name"></span>!</h2>
+          <p class="order-no">შეკვეთის № <strong id="done-no"></strong></p>
+          <p class="muted">შეკვეთა მიღებულია. მალე დაგიკავშირდებით მითითებულ ნომერზე დასადასტურებლად.<br>შეკვეთის დეტალები შენახულია გვერდზე „ჩემი შეკვეთები“.</p>
+          <div class="cart-done__actions">
+            <a href="orders.html" class="btn btn--dark">ჩემი შეკვეთები</a>
+            <a href="posters.html" class="btn btn--ghost">სხვა პოსტერების ნახვა</a>
+          </div>
+        </div>
+
+        <div class="cart-list">
+          <h2 class="h3">შენი შეკვეთა · <span id="cart-count">0</span></h2>
+          <ul id="cart-items"></ul>
+          <div class="cart-sum"><span>პოსტერები</span><span id="cart-subtotal"></span></div>
+          <div class="cart-sum"><span>მიწოდება · <span id="cart-area"></span></span><span id="cart-shipping"></span></div>
+          <div class="cart-total"><span>ჯამი</span><strong id="cart-total"></strong></div>
+          <a href="posters.html" class="link-arrow">← სხვა პოსტერის დამატება</a>
+        </div>
+
+        <form class="order-form" id="order-form" novalidate>
+          <h2 class="h3">მიწოდების ინფორმაცია</h2>
+          <div class="field">
+            <label for="f-name">სახელი, გვარი *</label>
+            <input id="f-name" name="name" required autocomplete="name">
+          </div>
+          <div class="field">
+            <label for="f-phone">ტელეფონი *</label>
+            <input id="f-phone" name="phone" type="tel" required autocomplete="tel" inputmode="tel" minlength="9" placeholder="5XX XX XX XX">
+          </div>
+          <div class="field">
+            <label for="f-email">ელ-ფოსტა *</label>
+            <input id="f-email" name="email" type="email" required autocomplete="email" placeholder="example@gmail.com">
+          </div>
+          <div class="field">
+            <span class="field__label">მიღება</span>
+            <p class="field__static">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h11v10h2.2l1.5-4H14V9h5l2 4v4h-2a2.5 2.5 0 0 1-5 0H9a2.5 2.5 0 0 1-5 0H3zm3.5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm10 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>
+              მიტანა მისამართზე (საკურიერო)
+            </p>
+            <input type="hidden" name="delivery" value="მიტანა მისამართზე">
+          </div>
+          <fieldset class="field">
+            <legend class="field__label">მიწოდების ადგილი *</legend>
+            <div class="seg">
+              <label><input type="radio" name="area" value="city" checked><span>ქალაქი <b>10 ₾</b></span></label>
+              <label><input type="radio" name="area" value="village"><span>ქალაქგარეთ <b>13 ₾</b></span></label>
+            </div>
+          </fieldset>
+          <div class="field">
+            <label for="f-place" id="f-place-label">ქალაქი *</label>
+            <select id="f-place" name="place" required></select>
+          </div>
+          <div class="field village-field" id="village-field" hidden>
+            <label for="f-village">დასახლების სახელი *</label>
+            <input id="f-village" name="village" autocomplete="off" placeholder="მაგ.: ქვემო ალვანი">
+          </div>
+          <div class="field">
+            <label for="f-address">მისამართი *</label>
+            <input id="f-address" name="address" required autocomplete="street-address">
+          </div>
+          <div class="field">
+            <label for="f-comment">კომენტარი</label>
+            <textarea id="f-comment" name="comment" rows="3" placeholder="მაგ.: ჩარჩოთი, მიტანის სასურველი დრო…"></textarea>
+          </div>
+          <input type="text" name="_honey" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <button type="submit" class="btn btn--pink btn--block">შეკვეთის გაგზავნა</button>
+          <p class="form-status" id="form-status" role="status"></p>
+          <p class="form-note">გადახდა ხდება შეკვეთის დადასტურების შემდეგ. დაგიკავშირდებით ტელეფონზე.</p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/main.js"></script>
+</body>
+</html>

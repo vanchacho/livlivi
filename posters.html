@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ka">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>პოსტერები — livlivi</title>
+  <meta name="description" content="livlivi-ს პოსტერების სრული კოლექცია: მანქანები, ფილმები, ქართული და მინიმალისტური დიზაინი.">
+  <link rel="icon" href="assets/favicon.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@300;400;600;800&family=Noto+Serif+Georgian:wght@700;900&family=Syne:wght@500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="posters">
+
+  <main>
+    <section class="page-hero">
+      <p class="eyebrow reveal">Collection</p>
+      <h1 class="reveal">პოსტერები</h1>
+      <p class="lead reveal"><span id="count">0</span> დიზაინი · დააჭირე პოსტერს დიდად სანახავად, <b>+</b> ღილაკით კი კალათაში დაამატე.</p>
+    </section>
+    <section class="section section--tight">
+      <div class="filters reveal" role="tablist">
+        <button class="chip is-active" data-filter="all">ყველა</button>
+        <button class="chip" data-filter="cars">მანქანები</button>
+        <button class="chip" data-filter="movies">ფილმები & პოპ</button>
+        <button class="chip" data-filter="geo">ქართული</button>
+        <button class="chip" data-filter="art">მინიმალიზმი</button>
+      </div>
+      <div class="grid" id="grid"></div>
+    </section>
+  </main>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="პოსტერის ნახვა" hidden>
+    <button class="lb__btn lb__close" aria-label="დახურვა">×</button>
+    <button class="lb__btn lb__prev" aria-label="წინა">‹</button>
+    <figure class="lb__fig">
+      <img class="lb__img" alt="">
+      <figcaption class="lb__panel">
+        <div><p class="lb__title"></p><p class="lb__meta"></p></div>
+        <div class="lb__actions">
+          <button class="btn btn--light lb__add">კალათაში</button>
+          <button class="btn btn--pink lb__buy">ყიდვა</button>
+        </div>
+      </figcaption>
+    </figure>
+    <button class="lb__btn lb__next" aria-label="შემდეგი">›</button>
+  </div>
+
+  <script src="js/main.js"></script>
+</body>
+</html>
