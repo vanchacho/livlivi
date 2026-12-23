@@ -18,6 +18,11 @@ const SHOP = {
     city: { label: "ქალაქი", price: 10 },
     village: { label: "ქალაქგარეთ", price: 13 },
   },
+  // frame colours; "price" is added to every poster (0 = included in the poster price)
+  frames: {
+    black: { label: "შავი ჩარჩო", price: 0 },
+    white: { label: "თეთრი ჩარჩო", price: 0 },
+  },
   currency: "₾",
 };
 
@@ -66,9 +71,24 @@ const POSTERS = [
   [60, "geo", "ერთად"], [61, "cars", "Ferrari 812"], [62, "geo", "შენ ხარ ვარსკვლავი (ფოტო)"],
 ];
 const byId = id => POSTERS.find(p => p[0] === id);
-const src = n => `assets/posters/p${String(n).padStart(2, "0")}.jpg`;
+// posters whose main photo has a white frame (all others are black);
+// the photo with the other frame colour is in assets/posters/alt/ under the same file name
+const WHITE_PHOTO = new Set([4, 6, 7, 8, 9, 10, 17, 24, 31, 36, 37, 45, 46, 47, 48, 50, 51, 53, 54, 55, 56, 58]);
+const photoFrame = n => (WHITE_PHOTO.has(n) ? "white" : "black");
+const src = (n, frame = photoFrame(n)) =>
+  `assets/posters/${frame === photoFrame(n) ? "" : "alt/"}p${String(n).padStart(2, "0")}.jpg`;
 const code = n => `LV-${String(n).padStart(2, "0")}`;
-const priceOf = size => SHOP.prices[size];
+const priceOf = (size, frame) => SHOP.prices[size] + (SHOP.frames[frame]?.price || 0);
+const frameLabel = frame => SHOP.frames[frame]?.label || "";
+// frame picked for each poster while browsing (starts with the one on the photo)
+const picked = new Map();
+const frameOf = id => picked.get(id) || photoFrame(id);
+const framePicker = (active, attrs = "") => `
+  <div class="frames" role="group" aria-label="ჩარჩოს ფერი"${attrs}>
+    ${Object.entries(SHOP.frames).map(([key, f]) => `<button type="button" class="frame-dot frame-dot--${key}" data-frame="${key}" aria-label="${esc(f.label)}" title="${esc(f.label)}" aria-pressed="${key === active}"></button>`).join("")}
+  </div>`;
+const markFrame = (root, frame) =>
+  root.querySelectorAll("[data-frame]").forEach(b => b.setAttribute("aria-pressed", b.dataset.frame === frame));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const PAGE = document.body.dataset.page;
 
@@ -143,14 +163,18 @@ const Cart = {
   read() {
     let items = [];
     try { items = JSON.parse(localStorage.getItem(this.key)) || []; } catch {}
-    // drop unknown posters and reset sizes that no longer exist
-    return items.filter(i => byId(i.id)).map(i => ({ ...i, size: SHOP.sizes.includes(i.size) ? i.size : SHOP.defaultSize }));
+    // drop unknown posters and reset sizes / frames that no longer exist
+    return items.filter(i => byId(i.id)).map(i => ({
+      ...i,
+      size: SHOP.sizes.includes(i.size) ? i.size : SHOP.defaultSize,
+      frame: SHOP.frames[i.frame] ? i.frame : photoFrame(i.id),
+    }));
   },
   write(items) { try { localStorage.setItem(this.key, JSON.stringify(items)); } catch {} this.badge(); },
-  add(id, size = SHOP.defaultSize, qty = 1) {
+  add(id, size = SHOP.defaultSize, qty = 1, frame = frameOf(id)) {
     const items = this.read();
-    const hit = items.find(i => i.id === id && i.size === size);
-    if (hit) hit.qty += qty; else items.push({ id, size, qty });
+    const hit = items.find(i => i.id === id && i.size === size && i.frame === frame);
+    if (hit) hit.qty += qty; else items.push({ id, size, qty, frame });
     this.write(items);
   },
   count() { return this.read().reduce((s, i) => s + i.qty, 0); },
@@ -196,7 +220,7 @@ function toast(html) {
 }
 function addToCart(id) {
   Cart.add(id);
-  toast(`<span>✓ „${esc(byId(id)[2])}“ კალათაშია</span><a href="cart.html">კალათა →</a>`);
+  toast(`<span>✓ „${esc(byId(id)[2])}“ · ${frameLabel(frameOf(id))} კალათაშია</span><a href="cart.html">კალათა →</a>`);
 }
 
 /* ---------------- scroll reveal ---------------- */
@@ -229,6 +253,20 @@ if (marquee) {
   marquee.innerHTML = [...pick, ...pick].map(n => `<img src="${src(n)}" alt="" loading="lazy">`).join("");
 }
 
+/* ---------------- frame choice (grid + lightbox stay in sync) ---------------- */
+function pickFrame(id, frame) {
+  picked.set(id, frame);
+  document.querySelectorAll(`.tile[data-id="${id}"]`).forEach(t => {
+    t.querySelector(".tile__open img").src = src(id, frame);
+    markFrame(t, frame);
+  });
+  if (lb && !lb.hidden && +lb.dataset.id === id) {
+    lb.querySelector(".lb__img").src = src(id, frame);
+    markFrame(lb, frame);
+    lb.querySelector(".lb__frame-name").textContent = frameLabel(frame);
+  }
+}
+
 /* ---------------- poster grid (home + posters page) ---------------- */
 const grid = document.getElementById("grid");
 let visible = [];
@@ -241,7 +279,7 @@ if (grid) {
         <img src="${src(n)}" alt="${esc(title)} — livlivi პოსტერი" loading="lazy" decoding="async">
       </button>
       <div class="tile__bar">
-        <div><h3>${esc(title)}</h3><small>${code(n)} · ${MIN_PRICE} ${SHOP.currency}-დან</small></div>
+        <div><h3>${esc(title)}</h3><small>${code(n)} · ${MIN_PRICE} ${SHOP.currency}-დან</small>${framePicker(frameOf(n))}</div>
         <button class="tile__add" data-add="${n}" aria-label="კალათაში დამატება">
           <svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
         </button>
@@ -252,6 +290,8 @@ if (grid) {
   observeReveal(grid);
 
   grid.addEventListener("click", e => {
+    const dot = e.target.closest("[data-frame]");
+    if (dot) return pickFrame(+dot.closest(".tile").dataset.id, dot.dataset.frame);
     const add = e.target.closest("[data-add]");
     if (add) {
       addToCart(+add.dataset.add);
@@ -288,6 +328,8 @@ if (grid) {
 /* ---------------- lightbox ---------------- */
 const lb = document.getElementById("lightbox");
 let current = 0;
+if (lb) lb.querySelector(".lb__actions").insertAdjacentHTML("beforebegin",
+  `<div class="lb__frames">${framePicker("")}<span class="lb__frame-name" aria-live="polite"></span></div>`);
 function lbShow(idx) {
   current = (idx + visible.length) % visible.length;
   const id = +visible[current].dataset.id;
@@ -295,8 +337,10 @@ function lbShow(idx) {
   const img = lb.querySelector(".lb__img");
   img.classList.add("swap");
   setTimeout(() => {
-    img.src = src(id); img.alt = title;
     img.onload = () => img.classList.remove("swap");
+    img.src = src(id, frameOf(id)); img.alt = title;
+    markFrame(lb, frameOf(id));
+    lb.querySelector(".lb__frame-name").textContent = frameLabel(frameOf(id));
     lb.querySelector(".lb__title").textContent = title;
     lb.querySelector(".lb__meta").textContent = `${code(id)} · ${MIN_PRICE} ${SHOP.currency}-დან · ${current + 1} / ${visible.length}`;
     lb.dataset.id = id;
@@ -317,6 +361,10 @@ if (lb) {
   lb.querySelector(".lb__close").addEventListener("click", closeLb);
   lb.querySelector(".lb__prev").addEventListener("click", () => lbShow(current - 1));
   lb.querySelector(".lb__next").addEventListener("click", () => lbShow(current + 1));
+  lb.querySelector(".lb__frames").addEventListener("click", e => {
+    const dot = e.target.closest("[data-frame]");
+    if (dot) pickFrame(+lb.dataset.id, dot.dataset.frame);
+  });
   lb.querySelector(".lb__add").addEventListener("click", () => addToCart(+lb.dataset.id));
   lb.querySelector(".lb__buy").addEventListener("click", () => { Cart.add(+lb.dataset.id); location.href = "cart.html"; });
   lb.addEventListener("click", e => { if (e.target === lb) closeLb(); });
@@ -360,18 +408,19 @@ if (cartRoot) {
     cartRoot.classList.toggle("is-empty", items.length === 0);
     listEl.innerHTML = items.map((it, i) => {
       const [n, , title] = byId(it.id);
-      const p = priceOf(it.size);
+      const p = priceOf(it.size, it.frame);
       return `
       <li class="line">
-        <img src="${src(n)}" alt="">
+        <img src="${src(n, it.frame)}" alt="">
         <div class="line__info">
           <h3>${esc(title)}</h3>
           <small>${code(n)}</small>
           <label class="line__size">ზომა
             <select data-i="${i}" data-field="size">
-              ${SHOP.sizes.map(s => `<option value="${esc(s)}"${s === it.size ? " selected" : ""}>${esc(s)} — ${priceOf(s)} ${SHOP.currency}</option>`).join("")}
+              ${SHOP.sizes.map(s => `<option value="${esc(s)}"${s === it.size ? " selected" : ""}>${esc(s)} — ${priceOf(s, it.frame)} ${SHOP.currency}</option>`).join("")}
             </select>
           </label>
+          <div class="line__frame">${framePicker(it.frame, ` data-i="${i}"`)}<span>${esc(frameLabel(it.frame))}</span></div>
         </div>
         <div class="qty">
           <button type="button" data-i="${i}" data-step="-1" aria-label="შემცირება">−</button>
@@ -394,7 +443,7 @@ if (cartRoot) {
   // posters subtotal + courier fee for the selected destination type
   const area = () => SHOP.shipping[form.area.value] || SHOP.shipping.city;
   const totals = items => {
-    const subtotal = items.reduce((s, i) => s + priceOf(i.size) * i.qty, 0);
+    const subtotal = items.reduce((s, i) => s + priceOf(i.size, i.frame) * i.qty, 0);
     const shipping = area().price;
     return { subtotal, shipping, total: subtotal + shipping, area: area() };
   };
@@ -429,10 +478,12 @@ if (cartRoot) {
     const items = Cart.read();
     const step = e.target.closest("[data-step]");
     const rm = e.target.closest("[data-remove]");
+    const dot = e.target.closest("[data-frame]");
     if (step) {
       const it = items[+step.dataset.i];
       it.qty = Math.max(1, Math.min(99, it.qty + +step.dataset.step));
-    } else if (rm) items.splice(+rm.dataset.remove, 1);
+    } else if (dot) items[+dot.parentElement.dataset.i].frame = dot.dataset.frame;
+    else if (rm) items.splice(+rm.dataset.remove, 1);
     else return;
     Cart.write(items); render();
   });
@@ -445,8 +496,8 @@ if (cartRoot) {
 
   const orderText = items => items.map((it, k) => {
     const [n, , title] = byId(it.id);
-    const p = priceOf(it.size);
-    return `${k + 1}. ${title} (${code(n)}) — ${it.size} × ${it.qty}${p != null ? ` = ${p * it.qty} ${SHOP.currency}` : ""}`;
+    const p = priceOf(it.size, it.frame);
+    return `${k + 1}. ${title} (${code(n)}) — ${it.size}, ${frameLabel(it.frame)} × ${it.qty}${p != null ? ` = ${p * it.qty} ${SHOP.currency}` : ""}`;
   }).join("\n");
 
   form.addEventListener("submit", async e => {
@@ -492,7 +543,7 @@ if (cartRoot) {
       Orders.add({
         no: orderNo,
         date: new Date().toISOString(),
-        items: items.map(it => ({ id: it.id, title: byId(it.id)[2], size: it.size, qty: it.qty, price: priceOf(it.size) })),
+        items: items.map(it => ({ id: it.id, title: byId(it.id)[2], size: it.size, frame: it.frame, qty: it.qty, price: priceOf(it.size, it.frame) })),
         subtotal: totals(items).subtotal,
         shipping: totals(items).shipping,
         area: totals(items).area.label,
@@ -528,7 +579,7 @@ if (ordersRoot) {
   document.getElementById("orders-list").innerHTML = orders.map((o, k) => `
     <details class="order reveal"${k === 0 ? " open" : ""}>
       <summary>
-        <div class="order__thumbs">${o.items.slice(0, 3).map(it => `<img src="${src(it.id)}" alt="">`).join("")}</div>
+        <div class="order__thumbs">${o.items.slice(0, 3).map(it => `<img src="${src(it.id, it.frame)}" alt="">`).join("")}</div>
         <div class="order__head">
           <strong>${esc(o.no)}</strong>
           <span>${fmtDate(o.date)}</span>
@@ -541,8 +592,8 @@ if (ordersRoot) {
         <ul class="order__items">
           ${o.items.map(it => `
             <li>
-              <img src="${src(it.id)}" alt="">
-              <div><b>${esc(it.title)}</b><small>${code(it.id)} · ${esc(it.size)}</small></div>
+              <img src="${src(it.id, it.frame)}" alt="">
+              <div><b>${esc(it.title)}</b><small>${code(it.id)} · ${esc(it.size)}${it.frame ? ` · ${esc(frameLabel(it.frame))}` : ""}</small></div>
               <span>× ${it.qty}</span>
               <strong>${it.price * it.qty} ${SHOP.currency}</strong>
             </li>`).join("")}
@@ -568,7 +619,7 @@ if (ordersRoot) {
   ordersRoot.addEventListener("click", e => {
     const b = e.target.closest("[data-reorder]");
     if (!b) return;
-    orders[+b.dataset.reorder].items.forEach(it => byId(it.id) && Cart.add(it.id, it.size, it.qty));
+    orders[+b.dataset.reorder].items.forEach(it => byId(it.id) && Cart.add(it.id, it.size, it.qty, it.frame));
     location.href = "cart.html";
   });
 }
