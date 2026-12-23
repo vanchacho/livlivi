@@ -154,6 +154,7 @@ const Cart = {
   read() {
     let items = [];
     try { items = JSON.parse(localStorage.getItem(this.key)) || []; } catch {}
+    if (!Array.isArray(items)) items = [];
     // drop unknown posters and reset sizes / frames that no longer exist
     return items.filter(i => byId(i.id)).map(i => ({
       ...i,
@@ -161,12 +162,17 @@ const Cart = {
       frame: SHOP.frames[i.frame] ? i.frame : photoFrame(i.id),
     }));
   },
+  // rows that became identical (same poster, size and frame) are joined into one
+  merge(items) {
+    return items.reduce((out, it) => {
+      const hit = out.find(o => o.id === it.id && o.size === it.size && o.frame === it.frame);
+      if (hit) hit.qty = Math.min(99, hit.qty + it.qty); else out.push(it);
+      return out;
+    }, []);
+  },
   write(items) { try { localStorage.setItem(this.key, JSON.stringify(items)); } catch {} this.badge(); },
   add(id, size = SHOP.defaultSize, qty = 1, frame = photoFrame(id)) {
-    const items = this.read();
-    const hit = items.find(i => i.id === id && i.size === size && i.frame === frame);
-    if (hit) hit.qty += qty; else items.push({ id, size, qty, frame });
-    this.write(items);
+    this.write(this.merge([...this.read(), { id, size, qty, frame }]));
   },
   count() { return this.read().reduce((s, i) => s + i.qty, 0); },
   badge() {
@@ -181,6 +187,7 @@ const Cart = {
 };
 Cart.badge();
 addEventListener("storage", e => e.key === Cart.key && Cart.badge());
+addEventListener("pageshow", e => e.persisted && Cart.badge()); // page restored by the Back button
 
 /* ---------------- order history (kept in this browser, no expiry) ---------------- */
 const Orders = {
@@ -448,26 +455,31 @@ if (cartRoot) {
   });
 
   listEl.addEventListener("click", e => {
-    const items = Cart.read();
+    let items = Cart.read();
     const step = e.target.closest("[data-step]");
     const rm = e.target.closest("[data-remove]");
     const dot = e.target.closest("[data-frame]");
     if (step) {
       const it = items[+step.dataset.i];
       it.qty = Math.max(1, Math.min(99, it.qty + +step.dataset.step));
-    } else if (dot) items[+dot.dataset.i].frame = dot.dataset.frame;
+    } else if (dot) {
+      items[+dot.dataset.i].frame = dot.dataset.frame;
+      items = Cart.merge(items);
+    }
     else if (rm) items.splice(+rm.dataset.remove, 1);
     else return;
     Cart.write(items);
     cartRoot.classList.add("is-updating"); // no entrance animation when only a choice changed
     render();
-    if (dot) listEl.querySelector(`[data-i="${dot.dataset.i}"][data-frame="${dot.dataset.frame}"]`).focus({ preventScroll: true });
+    if (dot) listEl.querySelector(`[data-i="${dot.dataset.i}"][data-frame="${dot.dataset.frame}"]`)?.focus({ preventScroll: true });
   });
   listEl.addEventListener("change", e => {
     if (e.target.dataset.field !== "size") return;
     const items = Cart.read();
     items[+e.target.dataset.i].size = e.target.value;
-    Cart.write(items); render();
+    Cart.write(Cart.merge(items));
+    cartRoot.classList.add("is-updating");
+    render();
   });
 
   const orderText = items => items.map((it, k) => {
@@ -476,15 +488,30 @@ if (cartRoot) {
     return `${k + 1}. ${title} (${code(n)}) — ${it.size}, ${frameLabel(it.frame)} × ${it.qty}${p != null ? ` = ${p * it.qty} ${SHOP.currency}` : ""}`;
   }).join("\n");
 
+  // text fields must hold more than spaces; the phone needs a real number
+  const checkField = el => {
+    const v = el.value.trim();
+    let msg = "";
+    if (el.required && !v) msg = "შეავსე ეს ველი";
+    else if (el.name === "phone" && (!/^[+\d\s()-]+$/.test(v) || !/^\d{9,15}$/.test(v.replace(/\D/g, "")))) msg = "შეიყვანე სწორი ტელეფონის ნომერი, მაგ.: 555 12 34 56";
+    el.setCustomValidity(msg);
+  };
+  const textFields = [...form.querySelectorAll("input[name]:not([type=radio]):not([type=hidden]):not(.hp)")];
+  form.addEventListener("input", e => textFields.includes(e.target) && checkField(e.target));
+
   form.addEventListener("submit", async e => {
     e.preventDefault();
     const items = Cart.read();
-    if (!items.length) return;
+    if (!items.length) return render();
+    textFields.forEach(checkField);
     if (!form.reportValidity()) return;
     const fd = new FormData(form);
     if (fd.get("_honey")) return;
 
+    // everything is fixed here, so edits made while sending cannot change the order
     const orderNo = newOrderNo();
+    const sum = totals(items);
+    const place = placeText(fd);
     const payload = {
       _subject: `🛒 ახალი შეკვეთა ${orderNo} — ${fd.get("name")} (${items.reduce((s, i) => s + i.qty, 0)} პოსტერი)`,
       _template: "table",
@@ -493,13 +520,13 @@ if (cartRoot) {
       "სახელი": fd.get("name"),
       "ტელეფონი": fd.get("phone"),
       "ელ-ფოსტა": fd.get("email"),
-      "დასახლება": placeText(fd),
+      "დასახლება": place,
       "მისამართი": fd.get("address"),
       "მიწოდება": fd.get("delivery"),
       "შეკვეთა": orderText(items),
-      "პოსტერები": `${totals(items).subtotal} ${SHOP.currency}`,
-      "საკურიერო": `${totals(items).shipping} ${SHOP.currency} (${totals(items).area.label})`,
-      "ჯამი": `${totals(items).total} ${SHOP.currency}`,
+      "პოსტერები": `${sum.subtotal} ${SHOP.currency}`,
+      "საკურიერო": `${sum.shipping} ${SHOP.currency} (${sum.area.label})`,
+      "ჯამი": `${sum.total} ${SHOP.currency}`,
       "კომენტარი": fd.get("comment") || "—",
     };
     payload.email = fd.get("email"); // lets the shop hit "Reply" to answer the customer
@@ -512,6 +539,7 @@ if (cartRoot) {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout?.(30000), // never leave the customer on an endless spinner
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || String(data.success) !== "true") throw new Error(data.message || res.status);
@@ -520,12 +548,12 @@ if (cartRoot) {
         no: orderNo,
         date: new Date().toISOString(),
         items: items.map(it => ({ id: it.id, title: byId(it.id)[2], size: it.size, frame: it.frame, qty: it.qty, price: priceOf(it.size, it.frame) })),
-        subtotal: totals(items).subtotal,
-        shipping: totals(items).shipping,
-        area: totals(items).area.label,
-        total: totals(items).total,
+        subtotal: sum.subtotal,
+        shipping: sum.shipping,
+        area: sum.area.label,
+        total: sum.total,
         name: fd.get("name"), phone: fd.get("phone"), email: fd.get("email"),
-        city: placeText(fd), address: fd.get("address"), delivery: fd.get("delivery"),
+        city: place, address: fd.get("address"), delivery: fd.get("delivery"),
         comment: fd.get("comment") || "",
       });
       Cart.write([]);
@@ -543,6 +571,11 @@ if (cartRoot) {
       btn.disabled = false; btn.classList.remove("loading");
     }
   });
+
+  // keep the list right when the cart changed in another tab or the page came back via "Back"
+  const refresh = () => { if (!cartRoot.classList.contains("is-done")) render(); };
+  addEventListener("storage", e => e.key === Cart.key && refresh());
+  addEventListener("pageshow", e => e.persisted && refresh());
 
   render();
 }
