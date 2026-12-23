@@ -80,15 +80,6 @@ const src = (n, frame = photoFrame(n)) =>
 const code = n => `LV-${String(n).padStart(2, "0")}`;
 const priceOf = (size, frame) => SHOP.prices[size] + (SHOP.frames[frame]?.price || 0);
 const frameLabel = frame => SHOP.frames[frame]?.label || "";
-// frame picked for each poster while browsing (starts with the one on the photo)
-const picked = new Map();
-const frameOf = id => picked.get(id) || photoFrame(id);
-const framePicker = (active, attrs = "") => `
-  <div class="frames" role="group" aria-label="ჩარჩოს ფერი"${attrs}>
-    ${Object.entries(SHOP.frames).map(([key, f]) => `<button type="button" class="frame-dot frame-dot--${key}" data-frame="${key}" aria-label="${esc(f.label)}" title="${esc(f.label)}" aria-pressed="${key === active}"></button>`).join("")}
-  </div>`;
-const markFrame = (root, frame) =>
-  root.querySelectorAll("[data-frame]").forEach(b => b.setAttribute("aria-pressed", b.dataset.frame === frame));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const PAGE = document.body.dataset.page;
 
@@ -171,7 +162,7 @@ const Cart = {
     }));
   },
   write(items) { try { localStorage.setItem(this.key, JSON.stringify(items)); } catch {} this.badge(); },
-  add(id, size = SHOP.defaultSize, qty = 1, frame = frameOf(id)) {
+  add(id, size = SHOP.defaultSize, qty = 1, frame = photoFrame(id)) {
     const items = this.read();
     const hit = items.find(i => i.id === id && i.size === size && i.frame === frame);
     if (hit) hit.qty += qty; else items.push({ id, size, qty, frame });
@@ -220,7 +211,7 @@ function toast(html) {
 }
 function addToCart(id) {
   Cart.add(id);
-  toast(`<span>✓ „${esc(byId(id)[2])}“ · ${frameLabel(frameOf(id))} კალათაშია</span><a href="cart.html">კალათა →</a>`);
+  toast(`<span>✓ „${esc(byId(id)[2])}“ კალათაშია</span><a href="cart.html">კალათა →</a>`);
 }
 
 /* ---------------- scroll reveal ---------------- */
@@ -253,20 +244,6 @@ if (marquee) {
   marquee.innerHTML = [...pick, ...pick].map(n => `<img src="${src(n)}" alt="" loading="lazy">`).join("");
 }
 
-/* ---------------- frame choice (grid + lightbox stay in sync) ---------------- */
-function pickFrame(id, frame) {
-  picked.set(id, frame);
-  document.querySelectorAll(`.tile[data-id="${id}"]`).forEach(t => {
-    t.querySelector(".tile__open img").src = src(id, frame);
-    markFrame(t, frame);
-  });
-  if (lb && !lb.hidden && +lb.dataset.id === id) {
-    lb.querySelector(".lb__img").src = src(id, frame);
-    markFrame(lb, frame);
-    lb.querySelector(".lb__frame-name").textContent = frameLabel(frame);
-  }
-}
-
 /* ---------------- poster grid (home + posters page) ---------------- */
 const grid = document.getElementById("grid");
 let visible = [];
@@ -279,7 +256,7 @@ if (grid) {
         <img src="${src(n)}" alt="${esc(title)} — livlivi პოსტერი" loading="lazy" decoding="async">
       </button>
       <div class="tile__bar">
-        <div><h3>${esc(title)}</h3><small>${code(n)} · ${MIN_PRICE} ${SHOP.currency}-დან</small>${framePicker(frameOf(n))}</div>
+        <div><h3>${esc(title)}</h3><small>${code(n)} · ${MIN_PRICE} ${SHOP.currency}-დან</small></div>
         <button class="tile__add" data-add="${n}" aria-label="კალათაში დამატება">
           <svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
         </button>
@@ -290,8 +267,6 @@ if (grid) {
   observeReveal(grid);
 
   grid.addEventListener("click", e => {
-    const dot = e.target.closest("[data-frame]");
-    if (dot) return pickFrame(+dot.closest(".tile").dataset.id, dot.dataset.frame);
     const add = e.target.closest("[data-add]");
     if (add) {
       addToCart(+add.dataset.add);
@@ -328,8 +303,6 @@ if (grid) {
 /* ---------------- lightbox ---------------- */
 const lb = document.getElementById("lightbox");
 let current = 0;
-if (lb) lb.querySelector(".lb__actions").insertAdjacentHTML("beforebegin",
-  `<div class="lb__frames">${framePicker("")}<span class="lb__frame-name" aria-live="polite"></span></div>`);
 function lbShow(idx) {
   current = (idx + visible.length) % visible.length;
   const id = +visible[current].dataset.id;
@@ -338,9 +311,7 @@ function lbShow(idx) {
   img.classList.add("swap");
   setTimeout(() => {
     img.onload = () => img.classList.remove("swap");
-    img.src = src(id, frameOf(id)); img.alt = title;
-    markFrame(lb, frameOf(id));
-    lb.querySelector(".lb__frame-name").textContent = frameLabel(frameOf(id));
+    img.src = src(id); img.alt = title;
     lb.querySelector(".lb__title").textContent = title;
     lb.querySelector(".lb__meta").textContent = `${code(id)} · ${MIN_PRICE} ${SHOP.currency}-დან · ${current + 1} / ${visible.length}`;
     lb.dataset.id = id;
@@ -361,10 +332,6 @@ if (lb) {
   lb.querySelector(".lb__close").addEventListener("click", closeLb);
   lb.querySelector(".lb__prev").addEventListener("click", () => lbShow(current - 1));
   lb.querySelector(".lb__next").addEventListener("click", () => lbShow(current + 1));
-  lb.querySelector(".lb__frames").addEventListener("click", e => {
-    const dot = e.target.closest("[data-frame]");
-    if (dot) pickFrame(+lb.dataset.id, dot.dataset.frame);
-  });
   lb.querySelector(".lb__add").addEventListener("click", () => addToCart(+lb.dataset.id));
   lb.querySelector(".lb__buy").addEventListener("click", () => { Cart.add(+lb.dataset.id); location.href = "cart.html"; });
   lb.addEventListener("click", e => { if (e.target === lb) closeLb(); });
@@ -411,7 +378,6 @@ if (cartRoot) {
       const p = priceOf(it.size, it.frame);
       return `
       <li class="line">
-        <img src="${src(n, it.frame)}" alt="">
         <div class="line__info">
           <h3>${esc(title)}</h3>
           <small>${code(n)}</small>
@@ -420,7 +386,6 @@ if (cartRoot) {
               ${SHOP.sizes.map(s => `<option value="${esc(s)}"${s === it.size ? " selected" : ""}>${esc(s)} — ${priceOf(s, it.frame)} ${SHOP.currency}</option>`).join("")}
             </select>
           </label>
-          <div class="line__frame">${framePicker(it.frame, ` data-i="${i}"`)}<span>${esc(frameLabel(it.frame))}</span></div>
         </div>
         <div class="qty">
           <button type="button" data-i="${i}" data-step="-1" aria-label="შემცირება">−</button>
@@ -429,6 +394,14 @@ if (cartRoot) {
         </div>
         <div class="line__price">${p != null ? `${p * it.qty} ${SHOP.currency}` : ""}</div>
         <button type="button" class="line__remove" data-remove="${i}" aria-label="წაშლა">×</button>
+        <div class="line__frames" role="group" aria-label="აირჩიე ჩარჩოს ფერი">
+          <p>აირჩიე ჩარჩო</p>
+          ${Object.entries(SHOP.frames).map(([key, f]) => `
+          <button type="button" class="frame-card" data-i="${i}" data-frame="${key}" aria-pressed="${key === it.frame}">
+            <img src="${src(n, key)}" alt="${esc(title)} — ${esc(f.label)}">
+            <span>${esc(f.label)}${f.price ? ` <b>+${f.price} ${SHOP.currency}</b>` : ""}</span>
+          </button>`).join("")}
+        </div>
       </li>`;
     }).join("");
     const count = items.reduce((s, i) => s + i.qty, 0);
@@ -482,10 +455,13 @@ if (cartRoot) {
     if (step) {
       const it = items[+step.dataset.i];
       it.qty = Math.max(1, Math.min(99, it.qty + +step.dataset.step));
-    } else if (dot) items[+dot.parentElement.dataset.i].frame = dot.dataset.frame;
+    } else if (dot) items[+dot.dataset.i].frame = dot.dataset.frame;
     else if (rm) items.splice(+rm.dataset.remove, 1);
     else return;
-    Cart.write(items); render();
+    Cart.write(items);
+    cartRoot.classList.add("is-updating"); // no entrance animation when only a choice changed
+    render();
+    if (dot) listEl.querySelector(`[data-i="${dot.dataset.i}"][data-frame="${dot.dataset.frame}"]`).focus({ preventScroll: true });
   });
   listEl.addEventListener("change", e => {
     if (e.target.dataset.field !== "size") return;
