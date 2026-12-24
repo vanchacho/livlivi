@@ -406,7 +406,8 @@ fieldset.field legend { margin-bottom: 6px; }
 
 /* ---------- my orders ---------- */
 .orders.is-empty .cart-empty { display: block; animation: pop .6s var(--ease); }
-.orders.is-empty .orders__note { display: none; }
+.orders.is-empty .orders__note, .orders.is-empty #orders-clear { display: none; }
+#orders-clear { margin-top: 14px; }
 #orders-list { display: flex; flex-direction: column; gap: 14px; }
 .order {
   background: var(--surface); border: 1px solid var(--line); border-radius: 22px; overflow: hidden;

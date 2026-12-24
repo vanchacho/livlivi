@@ -160,7 +160,8 @@ const Cart = {
     return items.filter(i => byId(i.id)).map(i => ({
       ...i,
       size: SHOP.sizes.includes(i.size) ? i.size : SHOP.defaultSize,
-      frame: SHOP.frames[i.frame] ? i.frame : photoFrame(i.id),
+      frame: Object.hasOwn(SHOP.frames, i.frame) ? i.frame : photoFrame(i.id),
+      qty: Math.min(99, Math.max(1, Math.floor(+i.qty) || 1)),
     }));
   },
   // rows that became identical (same poster, size and frame) are joined into one
@@ -515,8 +516,6 @@ if (cartRoot) {
     const place = placeText(fd);
     const payload = {
       _subject: `🛒 ახალი შეკვეთა ${orderNo} — ${fd.get("name")} (${items.reduce((s, i) => s + i.qty, 0)} პოსტერი)`,
-      _template: "table",
-      _captcha: "false",
       "შეკვეთის №": orderNo,
       "სახელი": fd.get("name"),
       "ტელეფონი": fd.get("phone"),
@@ -536,14 +535,11 @@ if (cartRoot) {
     btn.disabled = true; btn.classList.add("loading");
     statusEl.className = "form-status"; statusEl.textContent = "იგზავნება…";
     try {
-      const viaWeb3 = !!SHOP.web3formsKey;
-      const { _subject, _template, _captcha, ...fields } = payload;
-      const res = await fetch(viaWeb3 ? "https://api.web3forms.com/submit" : `https://formsubmit.co/ajax/${SHOP.email}`, {
+      const { _subject, ...fields } = payload;
+      const res = await fetch("https://api.web3forms.com/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(viaWeb3
-          ? { access_key: SHOP.web3formsKey, subject: _subject, from_name: "livlivi", ...fields }
-          : payload),
+        body: JSON.stringify({ access_key: SHOP.web3formsKey, subject: _subject, from_name: "livlivi", ...fields }),
         signal: AbortSignal.timeout?.(30000), // never leave the customer on an endless spinner
       });
       const data = await res.json().catch(() => ({}));
@@ -630,6 +626,12 @@ if (ordersRoot) {
       </div>
     </details>`).join("");
   observeReveal(ordersRoot);
+  // name, phone and address stay in this browser, so shared devices need a way to erase them
+  document.getElementById("orders-clear").addEventListener("click", () => {
+    if (!confirm("წაიშალოს შეკვეთების ისტორია ამ მოწყობილობიდან? უკვე გაგზავნილი შეკვეთები არ გაუქმდება.")) return;
+    try { localStorage.removeItem(Orders.key); } catch {}
+    location.reload();
+  });
   ordersRoot.addEventListener("click", e => {
     const b = e.target.closest("[data-reorder]");
     if (!b) return;
