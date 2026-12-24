@@ -5,6 +5,7 @@
 // ---- shop settings (edit here) ----
 const SHOP = {
   email: "livvliviiiii@gmail.com",           // orders are delivered to this inbox
+  web3formsKey: "08bc0a53-c574-47c2-b577-042821def263",                          // Web3Forms access key (public)
   // size label → price in GEL
   prices: {
     "A5 · პატარა (17×23 სმ)": 32,
@@ -535,10 +536,14 @@ if (cartRoot) {
     btn.disabled = true; btn.classList.add("loading");
     statusEl.className = "form-status"; statusEl.textContent = "იგზავნება…";
     try {
-      const res = await fetch(`https://formsubmit.co/ajax/${SHOP.email}`, {
+      const viaWeb3 = !!SHOP.web3formsKey;
+      const { _subject, _template, _captcha, ...fields } = payload;
+      const res = await fetch(viaWeb3 ? "https://api.web3forms.com/submit" : `https://formsubmit.co/ajax/${SHOP.email}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(viaWeb3
+          ? { access_key: SHOP.web3formsKey, subject: _subject, from_name: "livlivi", ...fields }
+          : payload),
         signal: AbortSignal.timeout?.(30000), // never leave the customer on an endless spinner
       });
       const data = await res.json().catch(() => ({}));
